@@ -1,0 +1,154 @@
+{
+  "appId": "com.quickomr.app",
+  "appName": "轻阅卡",
+  "webDir": "dist",
+  "server": {
+    "androidScheme": "https"
+  }
+}
+<!doctype html>
+<html lang="zh-CN">
+  <head>{
+  "name": "quick-omr-pwa",
+  "private": true,
+  "version": "1.0.0",
+  "type": "module",{
+  "compilerOptions": {
+    "target": "ES2022",
+    "lib": ["ES2022", "DOM", "DOM.Iterable"],import fs from 'node:fs'
+import os from 'node:os'
+import path from 'node:path'
+import react from '@vitejs/plugin-react'
+import basicSsl from '@vitejs/plugin-basic-ssl'
+import { defineConfig, type Plugin } from 'vite'
+
+function getLanIps(): string[] {
+  const nets = os.networkInterfaces()
+  const urls: string[] = []
+  const skipPattern = /vethernet|wsl|hyper-v|docker|vmware|virtualbox|loopback|tun|tap|vpn|clash|wireguard|tailscale/i
+  for (const [name, addrs] of Object.entries(nets)) {
+    if (!addrs || skipPattern.test(name)) continue
+    for (const addr of addrs) {
+      if (addr.family === 'IPv4' && !addr.internal) {
+        urls.push(addr.address)
+      }
+    }
+  }
+  return urls
+}
+
+function lanAndSwPlugin(): Plugin {
+  let outDir = 'dist'
+  return {
+    name: 'lan-and-sw',
+    configResolved(config) {
+      outDir = config.build.outDir
+    },
+    configureServer(server) {
+      server.middlewares.use('/__lan', (_req, res) => {
+        const port = server.config.server.port || 5173
+        const ips = getLanIps()
+        const urls = ips.map((ip) => `https://${ip}:${port}`)
+        res.setHeader('Content-Type', 'application/json; charset=utf-8')
+        res.end(JSON.stringify({ urls }))
+      })
+    },
+    writeBundle(_options, bundle) {
+      const swPath = path.resolve(outDir, 'sw.js')
+      if (!fs.existsSync(swPath)) return
+      const precache = [
+        './',
+        './index.html',
+        './manifest.webmanifest',
+        './icon-192.png',
+        './icon-512.png',
+      ]
+      for (const fileName of Object.keys(bundle)) {
+        if (fileName === 'sw.js' || fileName.endsWith('.map')) continue
+        precache.push(`./${fileName.replace(/^\.?\//, '')}`)
+      }
+      const unique = Array.from(new Set(precache))
+      let code = fs.readFileSync(swPath, 'utf-8')
+      code = code
+        .replace('__CACHE_VERSION__', String(Date.now()))
+        .replace('["__PRECACHE_URLS__"]', JSON.stringify(unique))
+      fs.writeFileSync(swPath, code, 'utf-8')
+    },
+  }
+}
+
+export default defineConfig({
+  base: './',
+  plugins: [react(), ...(process.env.NO_SSL === '1' ? [] : [basicSsl()]), lanAndSwPlugin()],
+  server: {
+    host: true,
+    port: 5173,
+  },
+  preview: {
+    host: true,
+    port: 4173,
+  },
+})
+
+    "module": "ESNext",
+    "moduleResolution": "bundler",
+    "jsx": "react-jsx",
+    "strict": true,
+    "noEmit": true,
+    "skipLibCheck": true,
+    "types": ["vite/client"]
+  },
+  "include": ["src"]
+}
+
+  "scripts": {
+    "dev": "node scripts/dev-lan.mjs",
+    "build": "tsc --noEmit && vite build",
+    "preview": "vite preview --host --port 4173",
+    "test:omr": "tsx scripts/test-omr.ts",
+    "gen:icons": "tsx scripts/gen-icons.ts",
+    "android:patch": "node scripts/patch-android.mjs"
+  },
+  "dependencies": {
+    "@capacitor/core": "^7.0.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1"
+  },
+  "devDependencies": {
+    "@capacitor/android": "^7.0.0",
+    "@capacitor/cli": "^7.0.0",
+    "@resvg/resvg-js": "^2.6.2",
+    "@types/node": "^26.6.12",
+    "@types/pngjs": "^6.0.5",
+    "@types/react": "^19.3.4",
+    "@types/react-dom": "^19.3.0",
+    "@vitejs/plugin-basic-ssl": "^2.3.0",
+    "@vitejs/plugin-react": "^6.3.1",
+    "pngjs": "^7.0.0",
+    "qrcode-terminal": "^0.12.0",
+    "tsx": "^4.23.16",
+    "typescript": "^7.0.2",
+    "vite": "^8.4.4"
+  }
+}
+
+    <meta charset="UTF-8" />
+    <meta
+      name="viewport"
+      content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no, viewport-fit=cover"
+    />
+    <meta name="theme-color" content="#2563eb" />
+    <meta name="mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-capable" content="yes" />
+    <meta name="apple-mobile-web-app-status-bar-style" content="default" />
+    <meta name="apple-mobile-web-app-title" content="轻阅卡" />
+    <link rel="apple-touch-icon" href="./icon-192.png" />
+    <link rel="icon" type="image/png" href="./icon-192.png" />
+    <link rel="manifest" href="./manifest.webmanifest" />
+    <title>轻阅卡 - 离线扫码阅卷</title>
+  </head>
+  <body>
+    <div id="root"></div>
+    <script type="module" src="/src/main.tsx"></script>
+  </body>
+</html>
